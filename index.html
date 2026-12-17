@@ -1,0 +1,1301 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Mülli rettet die Weihnachtsfeier</title>
+<meta name="claude:search" content="Ein kleines Jump-and-Run im Pixelstil für Kinder: Eine sprechende Mülltonne hüpft durch einen verschneiten Schulhof, Flur, Klassenzimmer und Sekretariat, sammelt Müll und Schneeflocken ein und sortiert den Müll am Levelende in die richtigen Tonnen. Ohne Schießen, mit Weihnachtsfeier als Finale. Ähnlich wie klassische Plattformspiele.">
+<style>
+  html, body { margin: 0; height: 100%; background: #10142a; overflow: hidden; touch-action: none;
+    -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  body { display: flex; align-items: center; justify-content: center; }
+  canvas { display: block; image-rendering: pixelated; image-rendering: crisp-edges; }
+  #tc { position: fixed; inset: 0; pointer-events: none; display: none; }
+  #tc button { position: absolute; pointer-events: auto; border: 3px solid #ffffffaa; border-radius: 18px;
+    background: #ffffff33; color: #fff; font: bold 22px "Trebuchet MS", Verdana, sans-serif; touch-action: none; }
+  #tc button.on { background: #ffffff77; }
+  #bl { left: 3vw;  bottom: 4vh; width: 16vh; height: 16vh; }
+  #br { left: calc(3vw + 19vh); bottom: 4vh; width: 16vh; height: 16vh; }
+  #bj { right: 3vw; bottom: 4vh; width: 26vh; height: 18vh; font-size: 17px; }
+  #bp { right: 2vw; top: 2vh; width: 9vh; height: 9vh; font-size: 16px; }
+  #quer { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; text-align: center;
+    background: #10142a; color: #fff; font: bold 22px "Trebuchet MS", Verdana, sans-serif; padding: 20px; }
+  @media (orientation: portrait) and (pointer: coarse) { #quer { display: flex; } }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="tc">
+  <button id="bl" data-k="left">◀</button>
+  <button id="br" data-k="right">▶</button>
+  <button id="bj" data-k="jump">Springen</button>
+  <button id="bp" data-k="pause">II</button>
+</div>
+<div id="quer">Bitte das Gerät quer halten 🔄</div>
+<script>
+'use strict';
+// =====================================================================
+//  Mülli rettet die Weihnachtsfeier
+//  Ein kleines Jump'n'Run für die IT-AG. Alles steckt in dieser einen Datei.
+//  Datenschutz: Es wird nichts aus dem Internet nachgeladen, es gibt kein
+//  Tracking. Gespeichert werden nur Einstellungen und Rekorde im Browser
+//  dieses Geräts (localStorage).
+// =====================================================================
+
+// ---------------------------------------------------------------------
+//  ZUM AUSPROBIEREN: Diese Werte darfst du ändern!
+//  Danach die Datei speichern und im Browser neu laden (F5).
+// ---------------------------------------------------------------------
+const SPRUNGKRAFT = 440;     // Wie hoch springt Mülli? (z. B. 300 = niedrig, 600 = riesig)
+const SCHWERKRAFT = 1500;    // Wie stark zieht es Mülli nach unten? (kleiner = Mondlandung)
+const TEMPO       = 140;     // Wie schnell läuft Mülli?
+const TRAMPOLIN   = 660;     // Wie hoch schleudert das Trampolin?
+const LEBEN       = 3;       // Wie viele Herzen hat Mülli?
+const ALLE_LEVEL_OFFEN = true;   // false = Level werden erst nach und nach freigeschaltet
+const WIDMUNG = 'Frohe Weihnachten wünscht die IT-AG!';  // Text im Finale
+
+// ---------------------------------------------------------------------
+//  DIE LEVEL: Jede Zeile ist eine Reihe Kästchen (16 x 16 Pixel).
+//  Du kannst die Karten umbauen! Zeichen-Erklärung:
+//
+//    #  Boden / Wand            =  Plattform (von unten durchspringbar)
+//    ~  rutschig (Eis, Pfütze)  T  Trampolin
+//    *  Schneeflocke            M  Müll zum Einsammeln
+//    H  Wollmütze (Doppelsprung)
+//    o  rollender Ball          p  Papierflieger      K  Kopierer
+//    C  Zwischenstopp           P  Start (hier steht Mülli)
+//    Z  Ziel
+//
+//  Tipp: Jedes Level braucht genau ein P und ein Z.
+//  Mülli springt etwa 3 Kästchen hoch und 4 Kästchen weit.
+// ---------------------------------------------------------------------
+const LEVELS = [
+  {
+    name: "Der verschneite Schulhof",
+    kurz: "Schulhof",
+    thema: "hof",
+    ziel: "Eingang",
+    tipp: "Sammle den Müll ein! Vorsicht, Eis ist rutschig.",
+    karte: [
+      '                                                                                                                                                      ',
+      '                                                                                                                                                      ',
+      '                                                                                                                                                      ',
+      '                                                                                                                                                      ',
+      '                                                                                                                                                      ',
+      '                                                                    M                                                                                 ',
+      '                                                                  ====                                                                                ',
+      '                                                                *                                                                                     ',
+      '                                                            M                                                      M                                  ',
+      '                                                           ===  *                                                 ===                                 ',
+      '               ****                           ***      ***                             M                      ***     ***                             ',
+      '               ====      **             *  H           ===                          * ###            ***      ===     ===                             ',
+      '      * * *                    * * *    ######                         ***       * ######      * * *                          * * * *                 ',
+      '  P         M        o            M     ######     C     o           o          #########    o            C         o     o           o          Z    ',
+      '#########################  ###~~~~~~~~########   ###############T######   ####################~~~~~~#   ##############################################',
+      '#########################  ###################   ######################   ###########################   ##############################################',
+      '#########################  ###################   ######################   ###########################   ##############################################',
+    ],
+  },
+  {
+    name: "Der lange Flur",
+    kurz: "Flur",
+    thema: "flur",
+    ziel: "Klassenzimmer",
+    tipp: "Spring über Bälle und Papierflieger.",
+    karte: [
+      '######################################################################################################################################################',
+      '                                                                                                                                                      ',
+      '                                                                                                                                                      ',
+      '                                                                                                                                                      ',
+      '                                                                                                                                                      ',
+      '                                                                                M                                                                     ',
+      '                                                                              =====                                                                   ',
+      '                         M                                                  *                                                    p                    ',
+      '                       ====                                                                                                   M                       ',
+      '                            p                        p                 p    *                                                ===                      ',
+      '                  ****                           M                                     M                        M       ***                           ',
+      '                  ====         ***          * * ##           **                       ===       ***            ###   p  ===                           ',
+      '     * * *                                  ######                * * * *                                   ######                          * * *     ',
+      '  P     H    M                          o   ######      C                           o      o         C   #########                         o      Z   ',
+      '##########~~~~~~###############   ###########################  ###~~~~~~~###T###################   ################################~~~~~~#############',
+      '###############################   ###########################  #################################   ###################################################',
+      '###############################   ###########################  #################################   ###################################################',
+    ],
+  },
+  {
+    name: "Im Klassenzimmer",
+    kurz: "Klassenzimmer",
+    thema: "klasse",
+    ziel: "Sekretariat",
+    tipp: "Tische sind Plattformen. Mit ▼ fällst du durch.",
+    karte: [
+      '######################################################################################################################################################',
+      '                                                                                                                                                      ',
+      '                                                                                                                                                      ',
+      '                                                                                                                                                      ',
+      '                                                                                                                                                      ',
+      '                                                                     M                                                                                ',
+      '                                                                  *=====                                                                              ',
+      '                       M                                                                                                       M                      ',
+      '                     ====                                         *                          M                               ====                     ',
+      '               p                    M*                                              p      ====                                                       ',
+      '      * M*                          ##    p   *    *M   *                             * *        * *                     * *       * *  p             ',
+      '      ====      ====         ***    ##       ==== ==== ====            **             ====   p  ====     M     ***      ====      ====                ',
+      '           =                     == ##                                                                  ###                                * * *      ',
+      '  P H                    o          ##          o         o   C               M                     o   ###         C               o             Z   ',
+      '#############################   ##################################T####  ##~~~~~~##############################   ####################################',
+      '#############################   #######################################  ######################################   ####################################',
+      '#############################   #######################################  ######################################   ####################################',
+    ],
+  },
+  {
+    name: "Sekretariat und Lehrerzimmer",
+    kurz: "Sekretariat",
+    thema: "buero",
+    ziel: "Aula",
+    tipp: "Der Kopierer spuckt Papier! Am Ende wartet die Aula.",
+    karte: [
+      '################################################################################################################################################################',
+      '                                                                                                                                                                ',
+      '                                                                                                                                                                ',
+      '                                                                                                                                                                ',
+      '                                                                                                                                                                ',
+      '                                                                                            M                                                                   ',
+      '                                                           M                              =====                                                                 ',
+      '                                                          ===                           *                                                                       ',
+      '                                                       *                                                                                                        ',
+      '                      * *                             ===                               *               p                                                       ',
+      '                      ====  p                     *                                                   M                           M     p                       ',
+      '                   M                     ***      ===                            ***            ==== ====           ***          ##                             ',
+      '       * *        ##                                                                                                           ####                * * *        ',
+      '  P  H      K   ####            o   K         C                  M      K   o                      o          K          C   ######        o              Z     ',
+      '#########################################   ##################~~~~~~#############   ####T###########################   #########################################',
+      '#########################################   #####################################   ################################   #########################################',
+      '#########################################   #####################################   ################################   #########################################',
+    ],
+  },
+];
+
+// =====================================================================
+//  Ab hier beginnt das eigentliche Programm.
+// =====================================================================
+const TS = 16, VW = 480, VH = 272, STEP = 1 / 60;
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d');
+let S = 2;
+
+function resize() {
+  const dpr = window.devicePixelRatio || 1;
+  const fit = Math.min(window.innerWidth / VW, window.innerHeight / VH);
+  S = Math.max(1, Math.round(fit * dpr));
+  cv.width = VW * S; cv.height = VH * S;
+  cv.style.width = Math.floor(VW * fit) + 'px';
+  cv.style.height = Math.floor(VH * fit) + 'px';
+  ctx.imageSmoothingEnabled = false;
+}
+window.addEventListener('resize', resize);
+resize();
+
+// ---------- Speichern (nur lokal im Browser) ----------
+const SAVE_KEY = 'muelli-weihnacht-v1';
+const save = { offen: 1, rekorde: {}, leicht: false, ton: true };
+try { Object.assign(save, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch (e) { /* egal */ }
+function store() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* egal */ } }
+
+// ---------- Kleine Helfer ----------
+function R(x, y, w, h, c) { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); }
+function disc(cx, cy, r, c) {
+  ctx.fillStyle = c; cx = Math.round(cx); cy = Math.round(cy);
+  for (let dy = -r; dy <= r; dy++) {
+    const w = Math.floor(Math.sqrt(r * r - dy * dy + r * 0.8));
+    ctx.fillRect(cx - w, cy + dy, w * 2 + 1, 1);
+  }
+}
+function txt(s, x, y, size, col, align, shadow) {
+  ctx.font = 'bold ' + (size || 10) + 'px "Trebuchet MS", Verdana, Arial, sans-serif';
+  ctx.textAlign = align || 'left'; ctx.textBaseline = 'top';
+  if (shadow !== false) { ctx.fillStyle = shadow || 'rgba(0,0,0,0.55)'; ctx.fillText(s, x + 1, y + 1); }
+  ctx.fillStyle = col || '#fff'; ctx.fillText(s, x, y);
+}
+function approach(v, t, d) { return v < t ? Math.min(v + d, t) : Math.max(v - d, t); }
+function hash(n) { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }
+function overlap(a, b) { return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y; }
+function fmtTime(t) { const m = Math.floor(t / 60), s = Math.floor(t % 60); return m + ':' + String(s).padStart(2, '0'); }
+
+// ---------- Pixel-Bilder (Müll, Schneeflocke, Mütze, Herz) ----------
+const PAL = { k: '#1d1d24', w: '#ffffff', g: '#c4c8cc', G: '#7d838a', y: '#f7d84a', Y: '#c99a1e', b: '#7a4e2a', B: '#4a2f18',
+  r: '#e03b3b', R: '#9e2121', n: '#3fa34d', N: '#22702e', c: '#bfe6f5', C: '#6fb7d6', o: '#f39c2a', u: '#3d6fd1',
+  s: '#efe6d2', t: '#b78b5e', p: '#f6b6c8', P: '#d9779b', h: '#e8b48a', v: '#9b59b6', O: '#c46a10', e: '#f3ead6' };
+function makeSprite(rows) {
+  const h = rows.length, w = Math.max.apply(null, rows.map(r => r.length));
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d');
+  rows.forEach((r, j) => { for (let i = 0; i < r.length; i++) { const col = PAL[r[i]]; if (col) { x.fillStyle = col; x.fillRect(i, j, 1, 1); } } });
+  return c;
+}
+const SPR = {
+  flake: makeSprite(['....w....', '.w..w..w.', '..w.w.w..', '...www...', 'wwwwcwwww', '...www...', '..w.w.w..', '.w..w..w.', '....w....']),
+  hat: makeSprite(['.....ww.....', '....wwww....', '.....rr.....', '....rrrr....', '...rrRrrr...', '..rrrrRrrr..',
+    '..rRrrrrRr..', '.wwwwwwwwww.', '.wgwwgwwgww.', '.wwwwwwwwww.']),
+  heart: makeSprite(['.kk.kk.', 'krrkrrk', 'krrrrrk', 'krrrrrk', '.krrrk.', '..krk..', '...k...']),
+  heartE: makeSprite(['.kk.kk.', 'kGGkGGk', 'kGGGGGk', 'kGGGGGk', '.kGGGk.', '..kGk..', '...k...']),
+};
+// 30 Müll-Sorten, je 6 pro Tonne. "tipp" erscheint, wenn man falsch sortiert.
+const ITEMS = [
+  // ---- Bio ----
+  { name: 'Bananenschale', cat: 'bio', spr: makeSprite(['............', '..........k.', '.........kBk', '........kyk.', '.......kyyk.',
+    '......kyyyk.', '.....kyyyk..', '...kkyyyk...', '.kkyyyyk....', 'kYyyyyk.....', 'kYYYkk......', '.kkk........']) },
+  { name: 'Apfelrest', cat: 'bio', spr: makeSprite(['.....bb.....', '....kbk.....', '...krrrk....', '..krrrrrk...', '...ksssk....',
+    '....ksk.....', '....ksk.....', '...ksssk....', '..krrrrrk...', '..krrrrrk...', '...kkkkk....', '............']) },
+  { name: 'Eierschale', cat: 'bio', spr: makeSprite(['............', '............', '.k.k.k.k.k..', '.kekekekek..', '.keeeeeeek..',
+    '.keeeeeeek..', '.keeeeeegk..', '.keeeeeegk..', '..keeeegk...', '...keegk....', '....kkk.....', '............']) },
+  { name: 'Teebeutel', cat: 'bio', tipp: 'Teebeutel kommen in den Biomüll.', spr: makeSprite(['......kkkk..', '......kyyk..', '......kyyk..',
+    '......kkkk..', '.......k....', '..kkkkk.....', '..kttttk....', '..kttttk....', '..kbttbk....', '..kttbtk....', '..kttttk....', '..kkkkkk....']) },
+  { name: 'Orangenschale', cat: 'bio', spr: makeSprite(['............', '............', '....kkkk....', '...kooook...', '..kooOkook..',
+    '..kok..kok..', '..kok..kok..', '..koOkkook..', '...kooook...', '....kkkk....', '............', '............']) },
+  { name: 'Herbstlaub', cat: 'bio', spr: makeSprite(['.....kk.....', '....kook....', '...koOook...', '..koooOook..', '.kooooOoook.',
+    '.koOooOooOk.', '..kooOOook..', '...koOook...', '....kOok....', '.....kk.....', '......k.....', '.......k....']) },
+  // ---- Papier ----
+  { name: 'Zeitung', cat: 'papier', spr: makeSprite(['............', '.kkkkkkkkkk.', '.kwwwwwwwwk.', '.kwGGGwGGwk.', '.kwwwwwwwwk.',
+    '.kwGGGGGGwk.', '.kwwwwwwwwk.', '.kwGGwGGGwk.', '.kwwwwwwwwk.', '.kwGGGGGwwk.', '.kkkkkkkkkk.', '............']) },
+  { name: 'Eierkarton', cat: 'papier', spr: makeSprite(['............', '............', '............', '..kk..kk..k.', '.kttkkttkktk',
+    '.kttttttttk.', '.kkkkkkkkkk.', '.kttttttttk.', '.kbbbbbbbbk.', '.kkkkkkkkkk.', '............', '............']) },
+  { name: 'Pappschachtel', cat: 'papier', spr: makeSprite(['............', '............', '.kkkkkkkkkk.', '.kttttbtttk.', '.kkkkkkkkkk.',
+    '.kttttbtttk.', '.kttttbtttk.', '.kttttbtttk.', '.kttttttttk.', '.kkkkkkkkkk.', '............', '............']) },
+  { name: 'Briefumschlag', cat: 'papier', spr: makeSprite(['............', '............', '.kkkkkkkkkk.', '.kkwwwwwwkk.', '.kwkwwwwkwk.',
+    '.kwwkwwkwwk.', '.kwwwkkwwwk.', '.kwwwwwwwwk.', '.kwwwwwwrrk.', '.kkkkkkkkkk.', '............', '............']) },
+  { name: 'altes Heft', cat: 'papier', spr: makeSprite(['............', '..kkkkkkkk..', '..kuuuuuuk..', '..kuwwwwuk..', '..kuwGGwuk..',
+    '..kuwwwwuk..', '..kuuuuuuk..', '..kuuuuuuk..', '..kuuuuuuk..', '..kuuuuuuk..', '..kkkkkkkk..', '............']) },
+  { name: 'Brötchentüte', cat: 'papier', spr: makeSprite(['............', '..kk.kk.kk..', '..kttttttk..', '..kttttttk..', '..kttttttk..',
+    '..ktwwwwtk..', '..ktwbbwtk..', '..ktwwwwtk..', '..kttttttk..', '..kttttttk..', '..kkkkkkkk..', '............']) },
+  // ---- Plastik / Gelbe Tonne ----
+  { name: 'Joghurtbecher', cat: 'plastik', spr: makeSprite(['............', '.kkkkkkkkkk.', '.kggggggggk.', '.kkkkkkkkkk.', '..kwwwwwwk..',
+    '..kwrrrrwk..', '..kwrwwrwk..', '..kwrrrrwk..', '...kwwwwk...', '...kwwwwk...', '...kkkkkk...', '............']) },
+  { name: 'Chipstüte', cat: 'plastik', spr: makeSprite(['............', '..kkkkkkkk..', '..kGgGgGgk..', '..kooooook..', '..koyyyyok..',
+    '..koyrryok..', '..koyrryok..', '..koyyyyok..', '..kooooook..', '..kGgGgGgk..', '..kkkkkkkk..', '............']) },
+  { name: 'Shampooflasche', cat: 'plastik', spr: makeSprite(['....kkk.....', '....kGk.....', '...kkkkk....', '...kpppk....', '..kpppppk...',
+    '..kpwwwpk...', '..kpwvwpk...', '..kpwwwpk...', '..kpppppk...', '..kpppppk...', '..kkkkkkk...', '............']) },
+  { name: 'Saftkarton', cat: 'plastik', tipp: 'Saftkartons haben innen Plastik und Alu.', spr: makeSprite(['.......k....', '.......k....',
+    '....kkkk....', '...kwwwwk...', '..kkkkkkkk..', '..kwwwwwwk..', '..kwooowwk..', '..kwoooowk..', '..kwwoowwk..', '..kwnnnwwk..', '..kwwwwwwk..', '..kkkkkkkk..']) },
+  { name: 'Bonbonpapier', cat: 'plastik', tipp: 'Bonbonpapier ist meistens Plastikfolie.', spr: makeSprite(['............', '............', '............',
+    'kk........kk', 'kvk.kkkk.kvk', 'kvvkvvvvkvvk', 'kvvkvwvvkvvk', 'kvk.kkkk.kvk', 'kk........kk', '............', '............', '............']) },
+  { name: 'Plastiktüte', cat: 'plastik', spr: makeSprite(['............', '..kk....kk..', '..kwk..kwk..', '..kwkkkkwk..', '.kwwwwwwwwk.',
+    '.kwwwuuwwwk.', '.kwwuwwuwwk.', '.kwwwuuwwwk.', '.kwwwwwwwwk.', '.kwwwwwwwgk.', '..kkkkkkkk..', '............']) },
+  // ---- Glas ----
+  { name: 'Glasflasche', cat: 'glas', spr: makeSprite(['.....kk.....', '.....kk.....', '....knnk....', '....knnk....', '....knnk....',
+    '...knnnnk...', '..knNnnnnk..', '..knNnnnnk..', '..knNwwnnk..', '..knNwwnnk..', '..knNnnnnk..', '...kkkkkk...']) },
+  { name: 'Marmeladenglas', cat: 'glas', spr: makeSprite(['............', '...kkkkkk...', '...kggggk...', '..kkkkkkkk..', '..kcwcccck..',
+    '..kcwRRRck..', '..kcRRRRck..', '..kcRRRRck..', '..kcRRRRck..', '..kcccccck..', '...kkkkkk...', '............']) },
+  { name: 'Gurkenglas', cat: 'glas', spr: makeSprite(['............', '...kkkkkk...', '...kyyyyk...', '..kkkkkkkk..', '..kcnccnck..',
+    '..kcnccnck..', '..kcnNcnck..', '..kcncNnck..', '..kcnccnck..', '..kcccccck..', '...kkkkkk...', '............']) },
+  { name: 'Babybrei-Gläschen', cat: 'glas', spr: makeSprite(['............', '............', '............', '...kkkkkk...', '...kGGGGk...',
+    '..kkkkkkkk..', '..kcoooock..', '..kcwwwwck..', '..kcwppwck..', '..kcoooock..', '..kkkkkkkk..', '............']) },
+  { name: 'Parfümflasche', cat: 'glas', spr: makeSprite(['............', '.....kk.....', '....kGGk....', '.....kk.....', '...kkkkkk...',
+    '..kvvvvvvk..', '..kvcvvvvk..', '..kvcvvvvk..', '..kvvvvvvk..', '...kkkkkk...', '............', '............']) },
+  { name: 'Senfglas', cat: 'glas', spr: makeSprite(['............', '...kkkkkk...', '...kRRRRk...', '..kkkkkkkk..', '..kcyyyyck..',
+    '..kcyyyyck..', '..kcwwwwck..', '..kcwrrwck..', '..kcyyyyck..', '..kcyyyyck..', '..kkkkkkkk..', '............']) },
+  // ---- Restmüll ----
+  { name: 'benutztes Taschentuch', cat: 'rest', tipp: 'Benutzte Taschentücher sind kein Altpapier.', spr: makeSprite(['............', '....kkkk....',
+    '...kwwwwk...', '..kwwgwwwk..', '.kwwwwwgwwk.', '.kwgwwwwwwk.', '.kwwwwgwwwk.', '..kwwwwwgk..', '..kwgwwwwk..', '...kkwwkk...', '.....kk.....', '............']) },
+  { name: 'Stiftstummel', cat: 'rest', spr: makeSprite(['............', '........kk..', '.......kuuk.', '......kuuk..', '.....kuuk...',
+    '....kuuk....', '...ksskk....', '..kssk......', '..kkk.......', '..k.........', '............', '............']) },
+  { name: 'Kaugummi', cat: 'rest', spr: makeSprite(['............', '............', '............', '....kkkk....', '...kppppk...',
+    '..kppwpppk..', '..kpppppPk..', '..kpppPPPk..', '...kkPPkk...', '.....kk.....', '............', '............']) },
+  { name: 'kaputtes Trinkglas', cat: 'rest', tipp: 'Trinkgläser dürfen nicht in den Glascontainer.', spr: makeSprite(['............', '..kkkkkkkk..',
+    '..kcccckck..', '..kccckcck..', '..kcckccck..', '..kccckcck..', '..kcccckck..', '...kcccck...', '...kcccck...', '...kkkkkk...', '........k...', '.......kck..']) },
+  { name: 'alte Zahnbürste', cat: 'rest', tipp: 'Zahnbürsten sind keine Verpackung, also Restmüll.', spr: makeSprite(['..........kk', '.........kuk',
+    '........kuk.', '.......kuk..', '......kuk...', '.....kuk....', '....kuk.....', '..kkuk......', '.kwkkk......', 'kwwk........', 'kwk.........', '.k..........']) },
+  { name: 'Pflaster', cat: 'rest', spr: makeSprite(['............', '............', '............', '..kkkkkkkk..', '.khhhhhhhhk.',
+    'khhhwwwwhhhk', 'khhwwwwwwhhk', 'khhhwwwwhhhk', '.khhhhhhhhk.', '..kkkkkkkk..', '............', '............']) },
+];
+const CATS = [
+  { id: 'bio', name: 'Bio', col: '#7a4e2a', lid: '#5a3820' },
+  { id: 'papier', name: 'Papier', col: '#3d6fd1', lid: '#2a50a0' },
+  { id: 'plastik', name: 'Plastik', col: '#f2c618', lid: '#c99a1e' },
+  { id: 'glas', name: 'Glas', col: '#3fa34d', lid: '#22702e' },
+  { id: 'rest', name: 'Restmüll', col: '#50545c', lid: '#33363c' },
+];
+
+// ---------- Ton (wird im Browser erzeugt, keine Sounddateien) ----------
+let ac = null, master = null;
+function initAudio() {
+  if (ac) { if (ac.state === 'suspended') ac.resume(); return; }
+  try {
+    ac = new (window.AudioContext || window.webkitAudioContext)();
+    master = ac.createGain(); master.gain.value = 0.22; master.connect(ac.destination);
+  } catch (e) { ac = null; }
+}
+function tone(f, dur, type, vol, slide, when) {
+  if (!ac || !save.ton) return;
+  const t = ac.currentTime + (when || 0);
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.type = type || 'square'; o.frequency.setValueAtTime(f, t);
+  if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(40, f + slide), t + dur);
+  g.gain.setValueAtTime(vol || 0.3, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.02);
+}
+const sfx = {
+  jump: () => tone(300, 0.16, 'square', 0.18, 320),
+  dbl: () => tone(500, 0.18, 'square', 0.18, 500),
+  flake: () => { tone(1320, 0.07, 'triangle', 0.25); tone(1760, 0.1, 'triangle', 0.25, 0, 0.05); },
+  muell: () => { tone(520, 0.08, 'square', 0.2); tone(780, 0.12, 'square', 0.2, 0, 0.07); },
+  hit: () => tone(240, 0.3, 'sawtooth', 0.2, -160),
+  stomp: () => tone(180, 0.12, 'square', 0.25, 200),
+  spring: () => tone(200, 0.35, 'triangle', 0.3, 700),
+  hat: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.12, 'square', 0.15, 0, i * 0.07)),
+  check: () => [660, 880].forEach((f, i) => tone(f, 0.14, 'triangle', 0.25, 0, i * 0.1)),
+  win: () => [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(f, 0.16, 'square', 0.15, 0, i * 0.1)),
+  right: () => [784, 1047].forEach((f, i) => tone(f, 0.14, 'triangle', 0.3, 0, i * 0.08)),
+  wrong: () => tone(220, 0.25, 'triangle', 0.3, -60),
+  menu: () => tone(660, 0.05, 'square', 0.12),
+};
+// Jingle Bells (Melodie von 1857, gemeinfrei) für Titel und Finale
+const E4 = 329.63, F4 = 349.23, G4 = 392, C4 = 261.63, D4 = 293.66;
+const SONG = [[E4,1],[E4,1],[E4,2],[E4,1],[E4,1],[E4,2],[E4,1],[G4,1],[C4,1.5],[D4,.5],[E4,4],
+  [F4,1],[F4,1],[F4,1.5],[F4,.5],[F4,1],[E4,1],[E4,1],[E4,.5],[E4,.5],[E4,1],[D4,1],[D4,1],[E4,1],[D4,2],[G4,2],
+  [E4,1],[E4,1],[E4,2],[E4,1],[E4,1],[E4,2],[E4,1],[G4,1],[C4,1.5],[D4,.5],[E4,4],
+  [F4,1],[F4,1],[F4,1.5],[F4,.5],[F4,1],[E4,1],[E4,1],[E4,.5],[E4,.5],[G4,1],[G4,1],[F4,1],[D4,1],[C4,4],[0,4]];
+let songI = 0, songT = 0;
+function music() {
+  if (!ac || !save.ton) return;
+  if (songT < ac.currentTime) songT = ac.currentTime + 0.05;
+  while (songT < ac.currentTime + 0.3) {
+    const [f, d] = SONG[songI]; const dur = d * 0.24;
+    if (f) tone(f, dur * 0.9, 'triangle', 0.12, 0, songT - ac.currentTime);
+    songT += dur; songI = (songI + 1) % SONG.length;
+  }
+}
+
+// ---------- Eingabe: Tastatur, Controller, Touch ----------
+const NAMES = ['left', 'right', 'up', 'down', 'jump', 'ok', 'pause'];
+const kb = {}, tc = {}, latch = {}, prev = {};
+const I = {}, E = {};
+const KEYMAP = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'up', KeyW: 'up',
+  ArrowDown: 'down', KeyS: 'down', Space: 'jump', Enter: 'ok', NumpadEnter: 'ok', Escape: 'pause', KeyP: 'pause' };
+window.addEventListener('keydown', e => {
+  initAudio();
+  const n = KEYMAP[e.code];
+  if (n) { if (!kb[n]) latch[n] = true; kb[n] = true; e.preventDefault(); }
+  if (e.code === 'KeyF') toggleFull();
+  if (e.code === 'KeyM') { save.ton = !save.ton; store(); }
+});
+window.addEventListener('keyup', e => { const n = KEYMAP[e.code]; if (n) kb[n] = false; });
+window.addEventListener('blur', () => { NAMES.forEach(n => { kb[n] = false; tc[n] = false; }); });
+let padOK = !!navigator.getGamepads;   // in manchen eingebetteten Ansichten sind Controller gesperrt
+function readPad() {
+  const g = {};
+  if (!padOK) return g;
+  let pads;
+  try { pads = navigator.getGamepads() || []; } catch (e) { padOK = false; return g; }
+  for (const gp of pads) {
+    if (!gp) continue;
+    const b = i => gp.buttons[i] && gp.buttons[i].pressed;
+    const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
+    if (ax < -0.5 || b(14)) g.left = true;
+    if (ax > 0.5 || b(15)) g.right = true;
+    if (ay < -0.5 || b(12)) g.up = true;
+    if (ay > 0.5 || b(13)) g.down = true;
+    if (b(0) || b(1) || b(2) || b(3)) g.jump = true;
+    if (b(9)) g.pause = true;
+  }
+  return g;
+}
+function readInput() {
+  const gp = readPad();
+  for (const n of NAMES) {
+    const h = !!(kb[n] || tc[n] || gp[n]);
+    E[n] = (h && !prev[n]) || !!latch[n];
+    I[n] = h; prev[n] = h; latch[n] = false;
+  }
+  E.go = E.ok || E.jump;   // "bestätigen" in Menüs
+}
+// Touch-Knöpfe
+let isTouch = (window.matchMedia && matchMedia('(pointer: coarse)').matches) || 'ontouchstart' in window;
+const tcBox = document.getElementById('tc');
+document.querySelectorAll('#tc button').forEach(btn => {
+  const k = btn.dataset.k; const ids = new Set();
+  const upd = () => { tc[k] = ids.size > 0; btn.classList.toggle('on', tc[k]); };
+  btn.addEventListener('pointerdown', e => { initAudio(); ids.add(e.pointerId); if (!tc[k]) latch[k] = true; upd(); e.preventDefault(); });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => btn.addEventListener(ev, e => { ids.delete(e.pointerId); upd(); }));
+  btn.addEventListener('contextmenu', e => e.preventDefault());
+});
+// Klicks / Tippen auf Menü-Knöpfe im Bild
+let hits = [];
+cv.addEventListener('pointerdown', e => {
+  initAudio();
+  if (e.pointerType === 'touch') isTouch = true;
+  const r = cv.getBoundingClientRect();
+  const x = (e.clientX - r.left) / r.width * VW, y = (e.clientY - r.top) / r.height * VH;
+  for (const h of hits.slice().reverse()) {
+    if (x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h) { sfx.menu(); h.fn(); break; }
+  }
+});
+function toggleFull() {
+  try {
+    const pr = document.fullscreenElement ? document.exitFullscreen()
+      : (document.documentElement.requestFullscreen ? document.documentElement.requestFullscreen() : null);
+    if (pr && pr.catch) pr.catch(() => {});
+  } catch (e) { /* manche Geräte können das nicht */ }
+}
+
+// ---------- Themen (Farben je Level) ----------
+const THEMES = {
+  hof:    { earth: '#6a5646', earthD: '#55443a', top: '#f4f8ff', topD: '#c9dcef', plat: '#8b5a2b', platD: '#5e3b1c', ice: '#bfeaff', iceD: '#7fcbec' },
+  flur:   { wall: '#efe1c2', wall2: '#7fae8c', floor: '#8e9aa8', floorD: '#6c7784', top: '#b9c4cf', crate: '#b07d48', crateD: '#7d5530',
+            plat: '#9b6b3c', platD: '#6b4826', ice: '#9fd0f0', iceD: '#6aaed8', ceil: '#d8ccb0' },
+  klasse: { wall: '#f3eadb', wall2: '#d39b5f', floor: '#a8703d', floorD: '#86562c', top: '#c48a52', crate: '#7d5a3a', crateD: '#5a3e26',
+            plat: '#d29a5a', platD: '#8d6236', ice: '#f6a6c1', iceD: '#e07aa0', ceil: '#e4dccb' },
+  buero:  { wall: '#e4edf1', wall2: '#93acb9', floor: '#7b4a5c', floorD: '#5e3646', top: '#94606f', crate: '#e8dfc8', crateD: '#b9ab88',
+            plat: '#8d6e63', platD: '#5d4037', ice: '#8a5a3c', iceD: '#6b4429', ceil: '#d5dfe4' },
+};
+
+// ---------- Spielzustand ----------
+let state = 'title';        // title, intro, play, pause, sort, done, finale
+let L = null, P = null, cam = 0, time = 0;
+let titleSel = 0, titleLevel = 0, pauseSel = 0, stateT = 0;
+let RUN = null;             // Ergebnisse über alle Level
+const SAY_MUELL = ['Mjam!', 'Danke!', 'Ab in die Tonne!', 'Sauber!', 'Lecker Müll!', 'Super!'];
+const SOLID = new Set(['#', '~', 'K', 'T']);
+
+// Müll wird pro Spiel neu gemischt, damit sich nichts wiederholt
+const MUELL_START = LEVELS.map((d, i) => LEVELS.slice(0, i).reduce((n, l) => n + l.karte.join('').split('M').length - 1, 0));
+function shuffled(n) {
+  const a = Array.from({ length: n }, (_, k) => k);
+  for (let k = n - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [a[k], a[j]] = [a[j], a[k]]; }
+  return a;
+}
+function newRun() { RUN = { flakes: 0, flakesAll: 0, right: 0, sorted: 0, time: 0, hoppla: 0, hat: false, order: shuffled(ITEMS.length) }; }
+
+function loadLevel(i) {
+  const def = LEVELS[i];
+  const rows = def.karte, H = rows.length, W = Math.max.apply(null, rows.map(r => r.length));
+  const grid = [], ents = [];
+  let start = { x: 34, y: 13 * TS - 18 }, mk = 0;
+  for (let y = 0; y < H; y++) {
+    const line = [];
+    for (let x = 0; x < W; x++) {
+      let ch = rows[y][x] || ' ';
+      const px = x * TS, py = y * TS;
+      switch (ch) {
+        case 'P': start = { x: px + 2, y: py + TS - 18 }; ch = ' '; break;
+        case '*': ents.push({ t: 'flake', x: px + 3, y: py + 3, w: 10, h: 10 }); ch = ' '; break;
+        case 'M': ents.push({ t: 'muell', x: px + 2, y: py + 2, w: 12, h: 12, item: ITEMS[RUN.order[(MUELL_START[i] + mk++) % ITEMS.length]] }); ch = ' '; break;
+        case 'H': ents.push({ t: 'hat', x: px + 2, y: py + 4, w: 12, h: 10 }); ch = ' '; break;
+        case 'C': ents.push({ t: 'check', x: px, y: py - 8, w: 16, h: 24, on: false }); ch = ' '; break;
+        case 'Z': ents.push({ t: 'goal', x: px - 2, y: py - 16, w: 20, h: 32 }); ch = ' '; break;
+        case 'o': ents.push({ t: 'ball', x: px + 2, y: py + 4, w: 12, h: 12, vx: -40, vy: 0, rot: 0, haz: true }); ch = ' '; break;
+        case 'p': ents.push({ t: 'plane', x: px, y: py + 4, w: 14, h: 8, ox: px, oy: py + 4, dir: -1, ph: x, haz: true }); ch = ' '; break;
+        case 'K': ents.push({ t: 'copier', x: px, y: py, w: 16, h: 16, cd: 1 + (x % 3), flash: 0 }); break;
+        case '#': case '=': case '~': case 'T': case ' ': break;
+        default: ch = ' ';
+      }
+      line.push(ch);
+    }
+    grid.push(line);
+  }
+  L = { i, def, theme: def.thema, grid, W, H, ents, parts: [], start, check: { x: start.x, y: start.y },
+        flakes: 0, flakesAll: ents.filter(e => e.t === 'flake').length,
+        muell: [], muellAll: ents.filter(e => e.t === 'muell').length,
+        time: 0, hearts: LEBEN, hoppla: 0, banner: null, tramp: {}, counted: false };
+  P = { x: start.x, y: start.y, w: 12, h: 18, vx: 0, vy: 0, ground: false, ice: false, face: 1, coyote: 0, buf: 0,
+        jumping: false, dbl: false, hat: RUN.hat, inv: 0, say: null, sayT: 0, squash: 0, drop: 0, t: 0 };
+  cam = Math.max(0, P.x - 120);
+  say('Los geht\'s!');
+}
+function startLevel(i) { loadLevel(i); state = 'intro'; stateT = 0; }
+function say(text) { P.say = text; P.sayT = 1.4; }
+
+function tile(c, r) {
+  if (c < 0 || c >= L.W) return '#';
+  if (r < 0 || r >= L.H) return ' ';
+  return L.grid[r][c];
+}
+function solid(c, r) { return SOLID.has(tile(c, r)); }
+
+function moveX(o, dx) {
+  o.x += dx;
+  const top = Math.floor(o.y / TS), bot = Math.floor((o.y + o.h - 0.01) / TS);
+  if (dx > 0) {
+    const c = Math.floor((o.x + o.w - 0.01) / TS);
+    for (let r = top; r <= bot; r++) if (solid(c, r)) { o.x = c * TS - o.w; return true; }
+  } else if (dx < 0) {
+    const c = Math.floor(o.x / TS);
+    for (let r = top; r <= bot; r++) if (solid(c, r)) { o.x = (c + 1) * TS; return true; }
+  }
+  return false;
+}
+function moveY(o, dy, drop) {
+  const prevBot = o.y + o.h; o.y += dy;
+  const l = Math.floor(o.x / TS), rr = Math.floor((o.x + o.w - 0.01) / TS);
+  const res = { land: false, ice: false, tramp: null, head: false };
+  if (dy > 0) {
+    const r = Math.floor((o.y + o.h - 0.01) / TS);
+    for (let c = l; c <= rr; c++) {
+      const t = tile(c, r);
+      if (SOLID.has(t) || (!drop && t === '=' && prevBot <= r * TS + 0.5)) {
+        o.y = r * TS - o.h; res.land = true;
+        if (t === '~') res.ice = true;
+        if (t === 'T') res.tramp = c + ',' + r;
+      }
+    }
+  } else if (dy < 0) {
+    const r = Math.floor(o.y / TS);
+    for (let c = l; c <= rr; c++) if (solid(c, r)) { o.y = (r + 1) * TS; res.head = true; break; }
+  }
+  return res;
+}
+
+function puff(x, y, n, col, spd) {
+  for (let k = 0; k < n; k++) {
+    const a = Math.random() * Math.PI * 2, s = (spd || 60) * (0.4 + Math.random());
+    L.parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 20, life: 0.5 + Math.random() * 0.4, col: col || '#fff', sz: 2 });
+  }
+}
+
+function hurt(fromX, pit) {
+  if (!pit && P.inv > 0) return;
+  sfx.hit(); L.hoppla++;
+  if (!save.leicht) L.hearts--;
+  if (L.hearts <= 0) {
+    L.hearts = LEBEN;
+    L.banner = { text: 'Hoppla! Weiter ab dem Schneemann.', t: 2 };
+    respawn(); return;
+  }
+  if (pit) { respawn(); say('Huch!'); return; }
+  P.inv = 1.5; P.vx = (P.x + P.w / 2 < fromX ? -1 : 1) * 170; P.vy = -230; P.jumping = false;
+  say('Autsch!');
+}
+function respawn() {
+  P.x = L.check.x; P.y = L.check.y; P.vx = 0; P.vy = 0; P.inv = 1.5;
+  cam = Math.max(0, Math.min(P.x - 160, L.W * TS - VW));
+}
+
+function finishLevel() {
+  if (!L.counted) {
+    L.counted = true;
+    RUN.flakes += L.flakes; RUN.flakesAll += L.flakesAll; RUN.time += L.time; RUN.hoppla += L.hoppla; RUN.hat = P.hat;
+    const rk = save.rekorde[L.i];
+    L.rekord = !rk || L.time < rk;
+    if (L.rekord) save.rekorde[L.i] = Math.round(L.time * 10) / 10;
+    save.offen = Math.max(save.offen, Math.min(LEVELS.length, L.i + 2));
+    store();
+  }
+  sfx.win();
+  if (L.muell.length) {
+    SO = { items: L.muell.slice(), i: 0, sel: 2, fb: null, ft: 0, right: 0 };
+    state = 'sort';
+  } else { SO = null; state = 'done'; }
+  stateT = 0;
+}
+
+// ---------- Update ----------
+function update(dt) {
+  readInput();
+  time += dt; stateT += dt;
+  if (state === 'title') return updTitle();
+  if (state === 'intro') { if (stateT > 1.8 || E.go) state = 'play'; return; }
+  if (state === 'pause') return updPause();
+  if (state === 'sort') return updSort(dt);
+  if (state === 'done') {
+    if (stateT > 0.5 && E.go) next();
+    return;
+  }
+  if (state === 'finale') { if (stateT > 1.5 && E.go) { state = 'title'; stateT = 0; } return; }
+  if (state === 'play') {
+    if (E.pause) { state = 'pause'; pauseSel = 0; return; }
+    updPlay(dt);
+  }
+}
+function next() {
+  if (L.i < LEVELS.length - 1) startLevel(L.i + 1);
+  else { state = 'finale'; stateT = 0; songI = 0; }
+}
+
+function updPlay(dt) {
+  L.time += dt; P.t += dt;
+  const ix = (I.right ? 1 : 0) - (I.left ? 1 : 0);
+  if (ix) P.face = ix;
+  const jHeld = I.jump || I.up, jPress = E.jump || E.up;
+  let acc;
+  if (P.ground) acc = ix ? (P.ice ? 260 : 1500) : (P.ice ? 110 : 1800);
+  else acc = 900;
+  P.vx = approach(P.vx, ix * TEMPO, acc * dt);
+
+  if (P.ground) { P.coyote = 0.1; P.dbl = false; } else P.coyote -= dt;
+  if (jPress) P.buf = 0.12; else P.buf -= dt;
+  if (P.buf > 0 && P.coyote > 0) {
+    P.vy = -SPRUNGKRAFT; P.buf = 0; P.coyote = 0; P.jumping = true; P.ground = false; P.squash = -1; sfx.jump();
+  } else if (jPress && !P.ground && P.hat && !P.dbl) {
+    P.vy = -SPRUNGKRAFT * 0.85; P.dbl = true; P.buf = 0; P.jumping = true; sfx.dbl();
+    puff(P.x + 6, P.y + P.h, 8, '#ffffff', 50);
+  }
+  if (P.jumping && !jHeld && P.vy < -200) { P.vy = -200; P.jumping = false; }
+  if (P.vy >= 0) P.jumping = false;
+  P.vy = Math.min(P.vy + SCHWERKRAFT * dt, 620);
+
+  if (P.drop > 0) P.drop -= dt;
+  if (E.down && P.ground) {
+    const r = Math.floor((P.y + P.h + 1) / TS);
+    if (tile(Math.floor((P.x + 6) / TS), r) === '=') P.drop = 0.2;
+  }
+  if (moveX(P, P.vx * dt)) P.vx = 0;
+  const wasGround = P.ground;
+  const m = moveY(P, P.vy * dt, P.drop > 0);
+  P.ground = false; P.ice = false;
+  if (m.head) P.vy = 0;
+  if (m.land) {
+    if (m.tramp) {
+      P.vy = -TRAMPOLIN; P.jumping = false; P.dbl = false; L.tramp[m.tramp] = 0.25; sfx.spring(); P.squash = -1;
+    } else {
+      if (!wasGround && P.vy > 250) { P.squash = 1; puff(P.x + 6, P.y + P.h, 4, L.theme === 'hof' ? '#ffffff' : '#ddd', 30); }
+      P.vy = 0; P.ground = true; P.ice = m.ice;
+    }
+  }
+  P.squash *= 0.85;
+  if (P.inv > 0) P.inv -= dt;
+  if (P.sayT > 0) P.sayT -= dt;
+  if (P.y > L.H * TS + 30) hurt(0, true);
+
+  // Dinge im Level
+  for (const e of L.ents) {
+    if (e.dead) continue;
+    if (e.t === 'ball') {
+      if (Math.abs(e.x - P.x) > VW) continue;
+      e.vy = Math.min(e.vy + SCHWERKRAFT * dt, 500);
+      if (moveX(e, e.vx * dt)) e.vx = -e.vx;
+      const mm = moveY(e, e.vy * dt, false);
+      if (mm.land) {
+        e.vy = 0;
+        const c = Math.floor((e.vx > 0 ? e.x + e.w + 1 : e.x - 1) / TS), r = Math.floor((e.y + e.h + 2) / TS);
+        if (!solid(c, r) && tile(c, r) !== '=') e.vx = -e.vx;
+      }
+      e.rot += e.vx * dt / 6;
+      if (e.y > L.H * TS + 40) e.dead = true;
+    } else if (e.t === 'plane') {
+      e.x += e.dir * 45 * dt;
+      if (e.x < e.ox - 64) e.dir = 1;
+      if (e.x > e.ox + 64) e.dir = -1;
+      e.y = e.oy + Math.sin(time * 3 + e.ph) * 6;
+    } else if (e.t === 'sheet') {
+      e.age += dt; e.x += e.vx * dt; e.y = e.by + Math.sin(e.age * 4) * 5;
+      if (e.age > 4.5) e.dead = true;
+    } else if (e.t === 'copier') {
+      if (e.flash > 0) e.flash -= dt;
+      const dx = (P.x + 6) - (e.x + 8);
+      if (Math.abs(dx) < 230) {
+        e.cd -= dt;
+        if (e.cd <= 0) {
+          e.cd = 2.6; e.flash = 0.3;
+          const dir = dx < 0 ? -1 : 1;
+          L.ents.push({ t: 'sheet', x: e.x + (dir < 0 ? -10 : 14), y: e.y + 2, by: e.y + 2, w: 12, h: 8, vx: dir * 75, age: 0, haz: true });
+        }
+      }
+    }
+    if (e.t === 'goal') { if (P.x + P.w > e.x && P.x < e.x + e.w && P.y < e.y + e.h) { finishLevel(); return; } continue; }
+    if (!overlap(P, e)) continue;
+    if (e.haz) {
+      if (P.vy > 0 && (P.y + P.h) - e.y < 10) {
+        e.dead = true; P.vy = -300; P.jumping = false; P.dbl = false; sfx.stomp();
+        puff(e.x + e.w / 2, e.y + e.h / 2, 10, e.t === 'ball' && L.theme === 'hof' ? '#ffffff' : '#f2f2f2', 70);
+      } else hurt(e.x + e.w / 2, false);
+    } else if (e.t === 'flake') {
+      e.dead = true; L.flakes++; sfx.flake(); puff(e.x + 5, e.y + 5, 5, '#cfefff', 40);
+    } else if (e.t === 'muell') {
+      e.dead = true; L.muell.push(e.item); sfx.muell(); say(SAY_MUELL[L.muell.length % SAY_MUELL.length]);
+      puff(e.x + 6, e.y + 6, 8, '#ffe27a', 50);
+    } else if (e.t === 'hat') {
+      e.dead = true; P.hat = true; RUN.hat = true; sfx.hat(); say('Doppelsprung!');
+      L.banner = { text: 'Wollmütze! In der Luft nochmal springen.', t: 2.5 };
+    } else if (e.t === 'check') {
+      if (!e.on) {
+        e.on = true; L.check = { x: e.x + 2, y: e.y + 24 - 18 }; sfx.check(); say('Gemerkt!');
+        puff(e.x + 8, e.y + 4, 12, '#fff27a', 60);
+      }
+    }
+  }
+  if (L.ents.length > 200) L.ents = L.ents.filter(e => !e.dead);
+  for (const k in L.tramp) { L.tramp[k] -= dt; if (L.tramp[k] <= 0) delete L.tramp[k]; }
+  for (const p of L.parts) { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 200 * dt; }
+  L.parts = L.parts.filter(p => p.life > 0);
+  if (L.banner) { L.banner.t -= dt; if (L.banner.t <= 0) L.banner = null; }
+
+  const target = P.x + P.w / 2 - VW / 2 + P.face * 30;
+  cam += (target - cam) * Math.min(1, dt * 5);
+  cam = Math.max(0, Math.min(cam, L.W * TS - VW));
+}
+
+const TITLE_ITEMS = ['start', 'level', 'modus', 'ton', 'voll'];
+function updTitle() {
+  if (ac) music();
+  const n = TITLE_ITEMS.length;
+  if (E.up) { titleSel = (titleSel + n - 1) % n; sfx.menu(); }
+  if (E.down) { titleSel = (titleSel + 1) % n; sfx.menu(); }
+  const offen = ALLE_LEVEL_OFFEN ? LEVELS.length : save.offen;
+  titleLevel = Math.min(titleLevel, offen - 1);
+  const it = TITLE_ITEMS[titleSel];
+  if (it === 'level' && (E.left || E.right)) levelStep(E.right ? 1 : -1);
+  if ((it === 'modus' || it === 'ton') && (E.left || E.right)) titleAction(it);
+  if (E.go) titleAction(it);
+}
+function titleAction(it) {
+  if (it === 'start') { newRun(); startLevel(titleLevel); }
+  else if (it === 'level') levelStep(1);
+  else if (it === 'modus') { save.leicht = !save.leicht; store(); }
+  else if (it === 'ton') { save.ton = !save.ton; store(); }
+  else if (it === 'voll') toggleFull();
+}
+function levelStep(d) {
+  const offen = ALLE_LEVEL_OFFEN ? LEVELS.length : save.offen;
+  titleLevel = (titleLevel + d + offen) % offen; sfx.menu();
+}
+const PAUSE_ITEMS = ['Weiterspielen', 'Level neu starten', 'Zum Titelbild'];
+function updPause() {
+  if (E.pause) { state = 'play'; return; }
+  if (E.up) pauseSel = (pauseSel + 2) % 3;
+  if (E.down) pauseSel = (pauseSel + 1) % 3;
+  if (E.go) pauseAction(pauseSel);
+}
+function pauseAction(k) {
+  if (k === 0) state = 'play';
+  else if (k === 1) startLevel(L.i);
+  else { state = 'title'; stateT = 0; }
+}
+
+// ---------- Sortier-Quiz am Levelende ----------
+let SO = null;
+function updSort(dt) {
+  if (SO.fb) {
+    SO.ft -= dt;
+    if (SO.ft <= 0) {
+      SO.fb = null; SO.i++;
+      if (SO.i >= SO.items.length) { RUN.right += SO.right; RUN.sorted += SO.items.length; state = 'done'; stateT = 0; }
+    }
+    return;
+  }
+  if (E.left) { SO.sel = (SO.sel + 4) % 5; sfx.menu(); }
+  if (E.right) { SO.sel = (SO.sel + 1) % 5; sfx.menu(); }
+  if (E.go && stateT > 0.4) throwTo(SO.sel);
+  if (E.pause) { RUN.right += SO.right; RUN.sorted += SO.i; state = 'done'; stateT = 0; }
+}
+function throwTo(k) {
+  if (!SO || SO.fb) return;
+  const it = SO.items[SO.i]; const ok = CATS[k].id === it.cat;
+  SO.sel = k; SO.fb = { ok, k }; SO.ft = ok ? 1.0 : (it.tipp ? 2.8 : 1.9);
+  if (ok) { SO.right++; sfx.right(); } else sfx.wrong();
+}
+
+// ---------- Zeichnen ----------
+function setCam(x) { ctx.setTransform(S, 0, 0, S, -Math.round(x) * S, 0); }
+function screen() { ctx.setTransform(S, 0, 0, S, 0, 0); }
+
+// Schneefall (Bildschirm-Koordinaten)
+const SNOW = [];
+for (let k = 0; k < 70; k++) SNOW.push({ x: Math.random() * VW, y: Math.random() * VH, s: 0.5 + Math.random(), p: Math.random() * 6 });
+function drawSnow(dt) {
+  for (const f of SNOW) {
+    f.y += 18 * f.s * dt; f.x += Math.sin(time + f.p) * 8 * dt;
+    if (f.y > VH) { f.y = -2; f.x = Math.random() * VW; }
+    R(f.x, f.y, f.s > 1 ? 2 : 1, f.s > 1 ? 2 : 1, '#ffffffcc');
+  }
+}
+
+function each(period, off, fn) {
+  const k0 = Math.floor((cam - off - 300) / period), k1 = Math.floor((cam + VW - off + 50) / period);
+  for (let k = Math.max(0, k0); k <= k1; k++) fn(off + k * period, k);
+}
+
+function drawHofBG(camX) {
+  screen();
+  const g = ctx.createLinearGradient(0, 0, 0, VH);
+  g.addColorStop(0, '#16204a'); g.addColorStop(0.6, '#3f5b98'); g.addColorStop(1, '#8fa9d6');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, VW, VH);
+  for (let k = 0; k < 40; k++) R((hash(k) * 900 - camX * 0.05) % VW + (hash(k) * 900 - camX * 0.05 < 0 ? VW : 0), hash(k + 50) * 110, 1, 1, '#ffffff' + (k % 3 ? '88' : 'ff'));
+  disc(410 - camX * 0.02 % 40, 40, 12, '#f4f1d6'); disc(415 - camX * 0.02 % 40, 37, 10, '#e9e4c0');
+  // ferne Häuser
+  const p1 = camX * 0.2;
+  for (let k = -1; k < 8; k++) {
+    const x = k * 90 - (p1 % 90), h = 30 + hash(k + Math.floor(p1 / 90)) * 30;
+    R(x, 180 - h, 70, h + 60, '#2c3a66'); R(x - 3, 180 - h - 4, 76, 5, '#dfe9f5');
+  }
+  // Schulgebäude
+  const p2 = camX * 0.35;
+  for (let k = -1; k < 3; k++) {
+    const idx = k + Math.floor(p2 / 560), x = k * 560 - (p2 % 560) + 40;
+    R(x, 104, 330, 130, '#b98f6e'); R(x, 104, 330, 4, '#a57c5c');
+    R(x - 8, 96, 346, 10, '#eef4fb'); R(x + 130, 72, 70, 32, '#b98f6e'); R(x + 124, 66, 82, 8, '#eef4fb');
+    disc(x + 165, 86, 8, '#f4f1e6'); R(x + 165, 80, 1, 6, '#333'); R(x + 165, 86, 5, 1, '#333');
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 10; c++) {
+      const lit = hash(idx * 31 + r * 10 + c) > 0.35;
+      R(x + 12 + c * 32, 116 + r * 32, 18, 20, lit ? '#ffd36b' : '#4a5a86');
+      R(x + 12 + c * 32, 116 + r * 32 + 9, 18, 1, '#8a6a50'); R(x + 20 + c * 32, 116 + r * 32, 1, 20, '#8a6a50');
+      R(x + 11 + c * 32, 136 + r * 32, 20, 2, '#eef4fb');
+    }
+    R(x + 148, 194, 34, 40, '#6b4a33'); R(x + 164, 194, 2, 40, '#4a3322');
+    txt('SCHULE', x + 165, 108, 9, '#fff3d6', 'center', '#7a5a40');
+  }
+  // Tannen
+  const p3 = camX * 0.6;
+  for (let k = -1; k < 6; k++) {
+    const idx = k + Math.floor(p3 / 130), x = k * 130 - (p3 % 130) + hash(idx) * 40, s = 0.8 + hash(idx + 9) * 0.5;
+    R(x + 9, 205, 6, 20, '#4a3322');
+    for (let j = 0; j < 4; j++) {
+      const w = (28 - j * 6) * s, y = 205 - j * 12 * s;
+      R(x + 12 - w / 2, y - 10 * s, w, 10 * s, '#1f5a3a'); R(x + 12 - w / 2, y - 10 * s, w, 3, '#eef4fb');
+    }
+  }
+  // Zaun
+  const p4 = camX * 0.8;
+  for (let k = -1; k < 32; k++) { const x = k * 16 - (p4 % 16); R(x + 6, 196, 3, 28, '#7b6656'); R(x + 6, 195, 3, 2, '#fff'); }
+  R(0, 202, VW, 2, '#6b5646'); R(0, 214, VW, 2, '#6b5646'); R(0, 224, VW, 48, '#1a2344');
+}
+
+function drawIndoorBG() {
+  const th = THEMES[L.theme];
+  screen();
+  R(0, 0, VW, VH, th.wall);
+  R(0, 160, VW, 64, th.wall2); R(0, 158, VW, 2, '#00000022'); R(0, 224, VW, 48, '#2a2030');
+  setCam(cam);
+  if (L.theme === 'flur') {
+    each(192, 40, x => {        // Fenster mit Schnee draußen
+      R(x - 3, 37, 62, 76, '#fff'); R(x, 40, 56, 70, '#7fa2d6'); R(x, 90, 56, 20, '#eef4fb');
+      R(x + 27, 40, 2, 70, '#fff'); R(x, 74, 56, 2, '#fff');
+      for (let k = 0; k < 6; k++) R(x + (k * 17 + time * 6) % 56, 42 + (k * 23 + time * 14) % 46, 1, 1, '#fff');
+    });
+    each(384, 150, (x, k) => {  // Klassentüren
+      R(x - 2, 100, 48, 124, '#6b4826'); R(x, 104, 44, 120, '#b0763e'); R(x + 10, 116, 24, 26, '#cfe6f5');
+      R(x + 36, 166, 5, 3, '#ddd');
+      const names = ['1a', '1b', '2a', '2b', '3a', '3b', '4a', '4b'];
+      R(x + 8, 84, 28, 13, '#fff'); txt(names[k % names.length], x + 22, 85, 10, '#3d6fd1', 'center', false);
+      R(x + 4, 146, 36, 2, '#2e8b57');   // Türkranz
+      disc(x + 22, 152, 6, '#2e8b57'); disc(x + 22, 152, 3, '#b0763e'); R(x + 20, 158, 4, 3, '#e03b3b');
+    });
+    each(96, 70, (x, k) => {    // Garderobe mit Jacken
+      R(x, 128, 3, 4, '#555');
+      const cols = ['#e03b3b', '#3d6fd1', '#f39c2a', '#3fa34d', '#9b59b6'];
+      if (hash(k) > 0.3) { R(x - 6, 131, 15, 24, cols[k % 5]); R(x - 6, 131, 15, 3, '#0002'); R(x, 136, 1, 18, '#0003'); }
+    });
+    each(192, 110, (x, k) => {  // Kinderbilder
+      R(x, 62, 30, 24, '#fff'); R(x + 2, 64, 26, 20, '#fdf6e3');
+      disc(x + 9, 70, 3, '#f7d84a'); R(x + 14, 74, 10, 8, '#e03b3b'); R(x + 13, 71, 12, 3, '#9e2121'); R(x + 2, 82, 26, 2, '#3fa34d');
+    });
+  } else if (L.theme === 'klasse') {
+    each(480, 60, (x, k) => {    // Tafel
+      R(x - 4, 36, 178, 88, '#8d6236'); R(x, 40, 170, 80, '#2f5d46');
+      txt('Frohe Weihnachten!', x + 85, 50, 12, '#f4f4f4', 'center', false);
+      txt(k % 2 ? '7 + 5 = 12' : '3 + 4 = 7', x + 40, 76, 10, '#f4f4f4', 'left', false);
+      for (let j = 0; j < 5; j++) R(x + 130 + (j % 3) * 4, 74 + j * 4, 3, 1, '#f4f4f4');
+      R(x + 120, 96, 14, 2, '#f4f4f4'); R(x + 126, 90, 2, 14, '#f4f4f4');
+      R(x, 120, 170, 4, '#6b4826'); R(x + 20, 118, 8, 2, '#fff'); R(x + 34, 118, 6, 2, '#f7d84a');
+    });
+    each(480, 290, x => {        // Fenster mit Papiersternen
+      for (let j = 0; j < 2; j++) {
+        const wx = x + j * 74;
+        R(wx - 3, 37, 62, 82, '#fff'); R(wx, 40, 56, 76, '#7fa2d6'); R(wx, 96, 56, 20, '#eef4fb');
+        R(wx + 27, 40, 2, 76, '#fff'); R(wx, 76, 56, 2, '#fff');
+        ctx.drawImage(SPR.flake, Math.round(wx + 10), 50); ctx.drawImage(SPR.flake, Math.round(wx + 36), 84);
+      }
+    });
+    each(28, 0, (x, k) => { R(x + 2, 134, 18, 16, '#fff'); txt(String.fromCharCode(65 + k % 26), x + 11, 136, 11, ['#e03b3b', '#3d6fd1', '#3fa34d', '#f39c2a'][k % 4], 'center', false); });
+  } else if (L.theme === 'buero') {
+    const lehrerX = 95 * TS, aulaX = 145 * TS;
+    each(260, 30, x => {         // Regale mit Ordnern
+      if (x > aulaX - 100) return;
+      for (let j = 0; j < 2; j++) {
+        R(x, 60 + j * 36, 90, 3, '#8d6e63');
+        for (let o = 0; o < 9; o++) R(x + 3 + o * 9, 36 + j * 36, 7, 24, ['#e03b3b', '#3d6fd1', '#3fa34d', '#f7d84a', '#9b59b6'][(o + j * 2) % 5]);
+        for (let o = 0; o < 9; o++) R(x + 5 + o * 9, 44 + j * 36, 3, 6, '#fff');
+      }
+    });
+    each(520, 180, x => {        // Uhr
+      if (x > aulaX - 100) return;
+      disc(x, 40, 12, '#fff'); disc(x, 40, 10, '#f6f6f6'); R(x, 32, 1, 8, '#222'); R(x, 40, 6, 1, '#222');
+    });
+    each(520, 320, x => {        // Pinnwand
+      if (x > aulaX - 100) return;
+      R(x, 50, 80, 56, '#c49a6c'); R(x + 6, 56, 20, 16, '#fff59d'); R(x + 32, 60, 24, 18, '#fff'); R(x + 60, 54, 14, 14, '#b3e5fc');
+      R(x + 12, 80, 26, 18, '#f8bbd0'); R(x + 46, 84, 26, 14, '#fff');
+    });
+    each(260, 200, x => {        // Pflanze
+      if (x > aulaX - 100) return;
+      R(x, 204, 16, 20, '#b5651d'); for (let j = 0; j < 5; j++) R(x - 6 + j * 6, 180 + (j % 2) * 6, 5, 26 - (j % 2) * 6, '#2e8b57');
+    });
+    const sign = (x, t) => { R(x - 2, 66, 104, 20, '#455a64'); R(x, 68, 100, 16, '#eceff1'); txt(t, x + 50, 71, 10, '#263238', 'center', false); };
+    sign(4 * TS, 'Sekretariat'); sign(lehrerX, 'Lehrerzimmer');
+    // Aula mit Vorhang
+    R(aulaX, 0, L.W * TS - aulaX, 224, '#5a1a26');
+    for (let x = aulaX; x < L.W * TS; x += 12) R(x, 0, 3, 224, '#7a2634');
+    R(aulaX, 0, L.W * TS - aulaX, 16, '#3a1018');
+    txt('Weihnachtsfeier', aulaX + 110, 34, 14, '#ffd36b', 'center');
+    for (let x = aulaX; x < L.W * TS; x += 10) disc(x + 5, 58 + Math.sin(x / 10) * 3, 2, ['#e03b3b', '#f7d84a', '#3d6fd1', '#3fa34d'][(x / 10 | 0) % 4]);
+  }
+  // Girlande unter der Decke
+  {
+    const x0 = Math.floor(cam / 16) * 16;
+    for (let x = x0; x < cam + VW + 16; x += 16) {
+      R(x, 20 + ((x / 16) % 2) * 2, 16, 3, '#2e8b57');
+      if ((x / 16) % 4 === 0) disc(x + 8, 27, 2, (x / 64) % 2 ? '#e03b3b' : '#f7d84a');
+    }
+  }
+}
+
+function drawTiles() {
+  const th = THEMES[L.theme], hof = L.theme === 'hof';
+  const c0 = Math.max(0, Math.floor(cam / TS) - 1), c1 = Math.min(L.W - 1, Math.floor((cam + VW) / TS) + 1);
+  for (let r = 0; r < L.H; r++) for (let c = c0; c <= c1; c++) {
+    const t = L.grid[r][c]; if (t === ' ') continue;
+    const x = c * TS, y = r * TS;
+    const exposed = !solid(c, r - 1) && r > 0;
+    if (t === '#') {
+      if (hof) {
+        R(x, y, 16, 16, th.earth);
+        R(x + (c * 7 + r * 3) % 11, y + (c * 5 + r * 11) % 11 + 3, 3, 2, th.earthD);
+        if (exposed) { R(x, y, 16, 5, th.top); R(x, y + 5, 16, 1, th.topD); R(x + (c % 3) * 4, y - 1, 6, 1, th.top); }
+      } else if (r === 0) {
+        R(x, y, 16, 16, th.ceil); R(x, y + 14, 16, 2, '#00000022');
+      } else if (r < 14) {
+        if (L.theme === 'buero') {     // Aktenstapel
+          for (let j = 0; j < 4; j++) { R(x, y + j * 4, 16, 4, j % 2 ? th.crate : '#f7f3e8'); R(x, y + j * 4 + 3, 16, 1, th.crateD); }
+        } else {                       // Holzkiste
+          R(x, y, 16, 16, th.crate); R(x, y, 16, 1, th.crateD); R(x, y + 15, 16, 1, th.crateD);
+          R(x, y, 1, 16, th.crateD); R(x + 15, y, 1, 16, th.crateD); R(x + 2, y + 7, 12, 2, th.crateD);
+        }
+      } else {
+        R(x, y, 16, 16, th.floorD);
+        if (exposed) { R(x, y, 16, 4, th.top); R(x, y + 4, 16, 12, th.floor); R(x + 15, y + 4, 1, 12, th.floorD); }
+      }
+    } else if (t === '~') {
+      if (hof) { R(x, y, 16, 16, th.earth); R(x, y, 16, 6, th.ice); R(x, y + 6, 16, 1, th.iceD); R(x + 3 + (c % 2) * 6, y + 1, 4, 1, '#fff'); }
+      else {
+        R(x, y, 16, 16, th.floorD); R(x, y + 4, 16, 12, th.floor); R(x, y, 16, 4, th.ice); R(x + 2, y - 1, 12, 1, th.ice);
+        R(x + 4 + (c % 2) * 4, y + 1, 3, 1, '#ffffffaa');
+        if (tile(c - 1, r) !== '~') {   // Warnschild
+          R(x + 3, y - 15, 2, 14, '#c99a1e'); R(x + 11, y - 15, 2, 14, '#c99a1e'); R(x + 3, y - 18, 10, 10, '#f7d84a');
+          R(x + 7, y - 16, 2, 4, '#222'); R(x + 7, y - 11, 2, 1, '#222');
+        }
+      }
+    } else if (t === '=') {
+      const first = tile(c - 1, r) !== '=', last = tile(c + 1, r) !== '=';
+      R(x, y, 16, 4, th.plat); R(x, y + 4, 16, 1, th.platD); R(x, y + 1, 16, 1, '#ffffff22');
+      if (hof) {
+        R(x, y - 2, 16, 2, '#f4f8ff'); R(x, y + 6, 16, 3, th.plat); R(x, y + 9, 16, 1, th.platD);
+        if (first) R(x + 2, y + 10, 3, 6, th.platD); if (last) R(x + 11, y + 10, 3, 6, th.platD);
+      } else if (L.theme === 'klasse') {
+        let d = 0; while (r + 1 + d < L.H && !solid(c, r + 1 + d) && d < 6) d++;
+        if (first) R(x + 2, y + 5, 2, d * 16 + 11, '#7d838a');
+        if (last) R(x + 12, y + 5, 2, d * 16 + 11, '#7d838a');
+      } else {
+        if (first) { R(x + 2, y + 5, 2, 6, '#7d838a'); R(x + 2, y + 5, 6, 2, '#7d838a'); }
+        if (last) { R(x + 12, y + 5, 2, 6, '#7d838a'); R(x + 8, y + 5, 6, 2, '#7d838a'); }
+      }
+    } else if (t === 'T') {
+      const sq = L.tramp[c + ',' + r] ? 3 : 0;
+      R(x, y, 16, 16, hof ? th.earth : th.floorD);
+      R(x + 1, y + 3 + sq, 14, 3, '#e0483c'); R(x + 1, y + 6, 2, 10, '#555'); R(x + 13, y + 6, 2, 10, '#555');
+      R(x + 5, y + 8, 6, 2, '#aaa'); R(x + 5, y + 12, 6, 2, '#aaa'); R(x, y + 2 + sq, 16, 1, '#ffd36b');
+    } else if (t === 'K') {
+      const e = L.ents.find(q => q.t === 'copier' && q.x === x && q.y === y);
+      R(x, y, 16, 16, '#d9dde0'); R(x, y, 16, 3, '#b8bec4'); R(x + 2, y + 5, 8, 3, e && e.flash > 0 ? '#b9f6ca' : '#5aa36b');
+      R(x + 11, y + 5, 3, 3, '#e33'); R(x + 1, y + 11, 14, 2, '#fff'); R(x, y + 15, 16, 1, '#8a9096');
+    }
+  }
+}
+
+function drawMuelli(bx, by, face, o) {
+  const B = '#3a8f5c', BD = '#2b6c45', BL = '#5cb57c', LID = '#4fa56e', LIDD = '#357a50';
+  const wo = o.moving ? Math.floor(o.t * 12) % 2 : 0;
+  R(bx - 6, by - 3, 4, 3, '#222'); R(bx + 2, by - 3, 4, 3, '#222');
+  R(bx - 5 + wo, by - 2, 1, 1, '#999'); R(bx + 3 + wo, by - 2, 1, 1, '#999');
+  R(bx - 6, by - 15, 12, 12, B); R(bx - 5, by - 4, 10, 1, BD);
+  R(bx - 6, by - 15, 1, 12, BD); R(bx + 5, by - 15, 1, 12, BD); R(bx - 4, by - 13, 1, 8, BL);
+  const px = face > 0 ? 2 : 0;
+  if (o.blink) { R(bx - 4, by - 11, 3, 1, '#111'); R(bx + 1, by - 11, 3, 1, '#111'); }
+  else {
+    R(bx - 4, by - 12, 3, 3, '#fff'); R(bx + 1, by - 12, 3, 3, '#fff');
+    R(bx - 4 + px, by - 11, 1, 2, '#111'); R(bx + 1 + px, by - 11, 1, 2, '#111');
+  }
+  if (o.talk) R(bx - 2, by - 8, 4, 2, '#5a1a1a');
+  else { R(bx - 2, by - 7, 4, 1, '#163a26'); R(bx - 3, by - 8, 1, 1, '#163a26'); R(bx + 2, by - 8, 1, 1, '#163a26'); }
+  R(bx - 6, by - 15, 12, 2, '#d93636'); R(bx - 6, by - 14, 12, 1, '#b52a2a');
+  const sx = face > 0 ? bx - 8 : bx + 6; R(sx, by - 14, 2, 4, '#d93636'); R(sx, by - 12, 2, 1, '#fff');
+  const ly = by - 18 - (o.lift || 0);
+  R(bx - 7, ly, 14, 3, LID); R(bx - 7, ly + 2, 14, 1, LIDD); R(bx - 2, ly - 1, 4, 1, LIDD);
+  if (o.hat) {
+    R(bx - 6, ly - 2, 12, 2, '#fff'); R(bx - 5, ly - 5, 10, 3, '#d93636'); R(bx - 3, ly - 7, 6, 2, '#d93636');
+    R(bx - 2, ly - 5, 1, 3, '#b52a2a'); R(bx + 2, ly - 5, 1, 3, '#b52a2a'); disc(bx, ly - 9, 2, '#fff');
+  }
+}
+
+function drawPlayer() {
+  if (P.inv > 0 && Math.floor(P.inv * 12) % 2) return;
+  const bx = Math.round(P.x + P.w / 2), by = Math.round(P.y + P.h);
+  const talk = P.sayT > 0 && Math.floor(P.sayT * 8) % 2 === 0;
+  let lift = 0;
+  if (!P.ground) lift = P.vy < 0 ? 2 : 1;
+  if (P.sayT > 0) lift = Math.floor(P.sayT * 10) % 2 * 2;
+  const sq = P.squash;
+  ctx.save(); ctx.translate(bx, by); ctx.scale(1 + sq * 0.12, 1 - sq * 0.12); ctx.translate(-bx, -by);
+  drawMuelli(bx, by, P.face, { t: P.t, moving: Math.abs(P.vx) > 20 && P.ground, lift, hat: P.hat,
+    blink: (P.t % 3.3) < 0.12, talk });
+  ctx.restore();
+  if (P.sayT > 0) bubble(bx, by - 26 - (P.hat ? 8 : 0), P.say);
+}
+function bubble(x, y, s) {
+  ctx.font = 'bold 9px "Trebuchet MS", Verdana, sans-serif';
+  const w = Math.ceil(ctx.measureText(s).width) + 10;
+  R(x - w / 2, y - 14, w, 14, '#fff'); R(x - w / 2 - 1, y - 13, 1, 12, '#fff'); R(x + w / 2, y - 13, 1, 12, '#fff');
+  R(x - 2, y, 4, 2, '#fff'); R(x - 1, y + 2, 2, 1, '#fff');
+  txt(s, x, y - 12, 9, '#222', 'center', false);
+}
+
+function drawEnts() {
+  for (const e of L.ents) {
+    if (e.dead || e.x > cam + VW + 40 || e.x + e.w < cam - 40) continue;
+    const bob = Math.sin(time * 3 + e.x * 0.05) * 2;
+    if (e.t === 'flake') ctx.drawImage(SPR.flake, Math.round(e.x + 0.5), Math.round(e.y + bob));
+    else if (e.t === 'muell') {
+      const gl = 0.5 + Math.sin(time * 5 + e.x) * 0.5;
+      disc(e.x + 6, e.y + 6 + bob, 8, 'rgba(255,230,120,' + (0.25 + gl * 0.25).toFixed(2) + ')');
+      ctx.drawImage(e.item.spr, Math.round(e.x), Math.round(e.y + bob));
+    } else if (e.t === 'hat') ctx.drawImage(SPR.hat, Math.round(e.x), Math.round(e.y + bob));
+    else if (e.t === 'check') {
+      const x = e.x + 8, y = e.y;
+      disc(x, y + 17, 7, '#fff'); disc(x, y + 8, 5, '#fff'); R(x - 7, y + 22, 15, 2, '#d8e6f3');
+      R(x - 2, y + 6, 1, 1, '#222'); R(x + 2, y + 6, 1, 1, '#222'); R(x, y + 8, 4, 1, '#f39c2a');
+      R(x, y + 14, 1, 1, '#222'); R(x, y + 18, 1, 1, '#222');
+      if (e.on) {
+        R(x - 5, y + 2, 10, 1, '#222'); R(x - 3, y - 4, 6, 6, '#222'); R(x - 5, y + 11, 10, 2, '#e03b3b');
+        if (Math.floor(time * 4) % 2) R(x + 6, y - 2, 1, 1, '#fff27a');
+      }
+    } else if (e.t === 'goal') {
+      if (L.i === LEVELS.length - 1) drawTree(e.x + 10, e.y + 32, 1);
+      else {
+        const gl = Math.floor(time * 3) % 2;
+        R(e.x - 2, e.y - 2, 24, 34, '#4a3322'); R(e.x, e.y, 20, 32, gl ? '#3fa34d' : '#349142');
+        R(e.x + 4, e.y + 4, 12, 10, '#cfe6f5'); R(e.x + 15, e.y + 18, 3, 2, '#f7d84a');
+        txt(L.def.ziel, e.x + 10, e.y - 16, 9, '#fff', 'center');
+        R(e.x + 7, e.y - 26, 6, 2, '#f7d84a'); R(e.x + 10 + Math.sin(time * 4) * 2, e.y - 31, 2, 6, '#f7d84a');
+      }
+    } else if (e.t === 'ball') {
+      const cx = e.x + 6, cy = e.y + 6;
+      if (L.theme === 'hof') { disc(cx, cy, 6, '#ffffff'); disc(cx + 2, cy + 2, 3, '#dbe8f5'); R(cx + Math.cos(e.rot) * 3, cy + Math.sin(e.rot) * 3, 2, 2, '#b9cce0'); }
+      else { disc(cx, cy, 6, '#e03b3b'); R(cx - 6, cy + Math.round(Math.sin(e.rot) * 3), 13, 2, '#fff'); R(cx - 2, cy - 4, 2, 2, '#ff9a9a'); }
+    } else if (e.t === 'plane') {
+      const x = e.x, y = e.y, d = e.dir;
+      if (d < 0) { R(x, y + 3, 14, 2, '#fff'); R(x + 3, y + 1, 10, 2, '#eef'); R(x + 6, y + 5, 7, 2, '#ccd'); R(x + 12, y, 2, 3, '#ccd'); }
+      else { R(x, y + 3, 14, 2, '#fff'); R(x + 1, y + 1, 10, 2, '#eef'); R(x + 1, y + 5, 7, 2, '#ccd'); R(x, y, 2, 3, '#ccd'); }
+    } else if (e.t === 'sheet') {
+      R(e.x, e.y, 12, 8, '#fff'); R(e.x + 2, e.y + 2, 8, 1, '#99a'); R(e.x + 2, e.y + 4, 6, 1, '#99a'); R(e.x + 11, e.y, 1, 8, '#ddd');
+    }
+  }
+  for (const p of L.parts) R(p.x, p.y, p.sz, p.sz, p.col);
+}
+
+function drawTree(cx, by, s) {
+  const tw = Math.round(6 * s);
+  R(cx - tw / 2, by - 8 * s, tw, 8 * s, '#6b4a33');
+  for (let j = 0; j < 4; j++) {
+    const w = (40 - j * 9) * s, y = by - (8 + 12 * (j + 1)) * s;
+    R(cx - w / 2, y, w, 14 * s, j % 2 ? '#2e8b57' : '#256f46');
+  }
+  const cols = ['#e03b3b', '#f7d84a', '#3d6fd1', '#ffffff', '#f39c2a'];
+  for (let k = 0; k < 12; k++) {
+    const j = k % 4, w = (36 - j * 9) * s, y = by - (14 + 12 * j) * s;
+    const xx = cx - w / 2 + hash(k * 7) * w;
+    if (Math.floor(time * 3 + k) % 3) R(xx, y, Math.max(2, s * 2), Math.max(2, s * 2), cols[k % 5]);
+  }
+  const sy = by - 64 * s;
+  R(cx - 1 * s, sy - 4 * s, 3 * s, 9 * s, '#ffd700'); R(cx - 4 * s, sy - 1 * s, 9 * s, 3 * s, '#ffd700');
+}
+
+function drawHUD() {
+  screen();
+  R(0, 0, VW, 20, '#00000055');
+  if (save.leicht) txt('Leicht', 6, 4, 10, '#b9f6ca');
+  else for (let k = 0; k < LEBEN; k++) ctx.drawImage(k < L.hearts ? SPR.heart : SPR.heartE, 6 + k * 10, 6);
+  ctx.drawImage(SPR.flake, 70, 5); txt(L.flakes + '/' + L.flakesAll, 82, 4, 10, '#fff');
+  R(132, 5, 9, 10, '#3a8f5c'); R(131, 4, 11, 2, '#4fa56e'); txt(L.muell.length + '/' + L.muellAll, 146, 4, 10, '#fff');
+  if (P.hat) ctx.drawImage(SPR.hat, 190, 4);
+  txt(L.def.name, VW / 2 + 40, 4, 10, '#ffffffcc', 'center');
+  txt(fmtTime(L.time), VW - 40, 4, 10, '#fff', 'right');
+  if (!isTouch) txt('Esc = Pause', VW - 6, 258, 8, '#ffffff88', 'right');
+  if (L.banner) {
+    const a = Math.min(1, L.banner.t * 2);
+    ctx.globalAlpha = a; R(40, 40, VW - 80, 26, '#000000aa'); txt(L.banner.text, VW / 2, 47, 12, '#fff27a', 'center'); ctx.globalAlpha = 1;
+  }
+}
+
+function drawLevel() {
+  if (L.theme === 'hof') drawHofBG(cam); else drawIndoorBG();
+  setCam(cam);
+  drawTiles(); drawEnts(); drawPlayer();
+  screen();
+  if (L.theme === 'hof') drawSnow(STEP);
+}
+
+function button(x, y, w, h, label, sel, fn, size) {
+  R(x, y, w, h, sel ? '#ffd36b' : '#ffffff22'); R(x + 1, y + 1, w - 2, h - 2, sel ? '#3a2a10' : '#1b2550cc');
+  txt(label, x + w / 2, y + (h - (size || 11)) / 2, size || 11, sel ? '#ffd36b' : '#fff', 'center');
+  hits.push({ x, y, w, h, fn });
+}
+function panel(x, y, w, h) { R(x, y, w, h, '#ffffff'); R(x + 2, y + 2, w - 4, h - 4, '#1b2550'); }
+
+function drawTitle() {
+  drawHofBG(time * 25);
+  screen();
+  R(0, 224, VW, 48, '#f4f8ff'); R(0, 224, VW, 2, '#c9dcef');
+  drawSnow(STEP);
+  R(140, 12, 200, 80, '#0d1230aa'); R(146, 92, 188, 120, '#0d123088');
+  txt('Mülli rettet die', VW / 2, 20, 18, '#fff', 'center', '#1b2550');
+  txt('Weihnachtsfeier', VW / 2, 40, 28, '#ffd36b', 'center', '#7a2634');
+  txt('Ein Jump\'n\'Run der IT-AG', VW / 2, 74, 10, '#dfe9f5', 'center');
+  ctx.save(); ctx.translate(84, 224 - Math.abs(Math.sin(time * 3)) * 14); ctx.scale(3, 3);
+  drawMuelli(0, 0, 1, { t: time, moving: true, lift: Math.floor(time * 4) % 2 * 2, hat: true, blink: (time % 3) < 0.12, talk: false });
+  ctx.restore();
+  drawTree(400, 224, 1.2);
+  const offen = ALLE_LEVEL_OFFEN ? LEVELS.length : save.offen;
+  const lab = {
+    start: 'Spielen',
+    level: '◀  Level ' + (titleLevel + 1) + ': ' + LEVELS[titleLevel].kurz + '  ▶',
+    modus: 'Modus: ' + (save.leicht ? 'Leicht (keine Herzen)' : 'Normal (' + LEBEN + ' Herzen)'),
+    ton: 'Ton: ' + (save.ton ? 'an' : 'aus'),
+    voll: 'Vollbild',
+  };
+  TITLE_ITEMS.forEach((it, k) => {
+    button(150, 96 + k * 24, 180, 20, lab[it], titleSel === k, () => { titleSel = k; titleAction(it); }, k === 0 ? 13 : 10);
+  });
+  // Level-Knopf: links tippen = zurück, rechts tippen = weiter
+  hits.push({ x: 150, y: 120, w: 60, h: 20, fn: () => { titleSel = 1; levelStep(-1); } });
+  hits.push({ x: 270, y: 120, w: 60, h: 20, fn: () => { titleSel = 1; levelStep(1); } });
+  if (offen < LEVELS.length) txt('Weitere Level werden freigeschaltet, wenn du eins schaffst.', VW / 2, 218 - 12, 8, '#1b2550', 'center', false);
+  const rk = save.rekorde[titleLevel];
+  if (rk) txt('Rekord Level ' + (titleLevel + 1) + ': ' + fmtTime(rk), VW / 2, 218, 9, '#1b2550', 'center', false);
+  txt(isTouch ? 'Tippe auf „Spielen“' : 'Laufen: ◀ ▶ oder A D   ·   Springen: Leertaste, ▲ oder W   ·   Pause: Esc',
+    VW / 2, 246, 9, '#1b2550', 'center', false);
+}
+
+function drawIntro() {
+  drawLevel(); drawHUD();
+  const a = Math.min(1, (1.8 - stateT) * 3);
+  ctx.globalAlpha = Math.max(0, a);
+  panel(90, 90, 300, 80);
+  txt('Level ' + (L.i + 1), VW / 2, 102, 12, '#dfe9f5', 'center');
+  txt(L.def.name, VW / 2, 120, 18, '#ffd36b', 'center');
+  txt(L.def.tipp, VW / 2, 146, 10, '#fff', 'center');
+  ctx.globalAlpha = 1;
+}
+
+function drawPause() {
+  drawLevel(); drawHUD();
+  R(0, 0, VW, VH, '#00000088');
+  txt('Pause', VW / 2, 60, 22, '#fff', 'center');
+  PAUSE_ITEMS.forEach((s, k) => button(160, 100 + k * 28, 160, 22, s, pauseSel === k, () => pauseAction(k)));
+}
+
+function drawBin(x, y, k, sel) {
+  const c = CATS[k];
+  R(x + 4, y + 10, 52, 54, c.col); R(x + 4, y + 10, 4, 54, '#00000022'); R(x + 52, y + 10, 4, 54, '#00000033');
+  R(x, y + 2, 60, 9, c.lid); R(x + 22, y, 16, 3, c.lid);
+  R(x + 8, y + 26, 44, 16, '#ffffffdd'); txt(c.name, x + 30, y + 29, 10, '#222', 'center', false);
+  R(x + 8, y + 64, 10, 4, '#222'); R(x + 42, y + 64, 10, 4, '#222');
+  if (sel) { R(x - 3, y - 3, 66, 2, '#ffd36b'); R(x - 3, y + 69, 66, 2, '#ffd36b'); R(x - 3, y - 3, 2, 74, '#ffd36b'); R(x + 61, y - 3, 2, 74, '#ffd36b'); }
+}
+function drawSort() {
+  drawLevel(); screen(); R(0, 0, VW, VH, '#0d1230dd');
+  txt('Müll sortieren!', VW / 2, 10, 18, '#ffd36b', 'center');
+  txt('In welche Tonne gehört das?  (' + (SO.i + 1) + ' von ' + SO.items.length + ')', VW / 2, 34, 10, '#dfe9f5', 'center');
+  const bins = CATS.map((c, k) => ({ x: 20 + k * 90, y: 170 }));
+  bins.forEach((b, k) => {
+    drawBin(b.x, b.y, k, SO.sel === k && !SO.fb);
+    hits.push({ x: b.x, y: b.y, w: 60, h: 70, fn: () => throwTo(k) });
+  });
+  const it = SO.items[Math.min(SO.i, SO.items.length - 1)];
+  let ix = VW / 2 - 24, iy = 60, sc = 4;
+  if (SO.fb && SO.fb.ok) {
+    const f = Math.min(1, (1.0 - SO.ft) / 0.5), b = bins[SO.fb.k];
+    ix = ix + (b.x + 6 - ix) * f; iy = iy + (b.y - 20 - iy) * f - Math.sin(f * Math.PI) * 30; sc = 4 - f * 2;
+  }
+  ctx.drawImage(it.spr, Math.round(ix), Math.round(iy), 12 * sc, 12 * sc);
+  if (!SO.fb || !SO.fb.ok) txt(it.name, VW / 2, 112, 13, '#fff', 'center');
+  if (SO.fb) {
+    if (SO.fb.ok) txt('Richtig!', VW / 2, 132, 16, '#7CFC8a', 'center');
+    else {
+      const right = CATS.find(c => c.id === it.cat);
+      txt('Fast! Das gehört in: ' + right.name, VW / 2, 130, 13, '#ffb74d', 'center');
+      if (it.tipp) txt(it.tipp, VW / 2, 148, 10, '#fff', 'center');
+    }
+  } else txt(isTouch ? 'Tippe auf die richtige Tonne.' : '◀ ▶ auswählen, Leertaste = einwerfen', VW / 2, 136, 10, '#dfe9f5', 'center');
+  // Mülli schaut zu
+  ctx.save(); ctx.translate(440, 150); ctx.scale(2, 2);
+  drawMuelli(0, 0, -1, { t: time, moving: false, lift: Math.floor(time * 4) % 2, hat: P.hat, blink: (time % 3) < 0.12, talk: !!SO.fb });
+  ctx.restore();
+}
+
+function drawDone() {
+  drawLevel(); screen(); R(0, 0, VW, VH, '#0d1230cc');
+  panel(100, 40, 280, 190);
+  txt('Level geschafft!', VW / 2, 54, 18, '#ffd36b', 'center');
+  txt(L.def.name, VW / 2, 78, 10, '#dfe9f5', 'center');
+  const lines = [
+    ['Schneeflocken', L.flakes + ' von ' + L.flakesAll],
+    ['Müll eingesammelt', L.muell.length + ' von ' + L.muellAll],
+    ['Richtig sortiert', SO ? SO.right + ' von ' + SO.items.length : '–'],
+    ['Zeit', fmtTime(L.time) + (L.rekord ? '  Rekord!' : '')],
+  ];
+  lines.forEach((l, k) => { txt(l[0], 130, 102 + k * 20, 11, '#fff'); txt(l[1], 350, 102 + k * 20, 11, '#fff27a', 'right'); });
+  const last = L.i === LEVELS.length - 1;
+  button(170, 192, 140, 24, last ? 'Zur Feier!' : 'Weiter', true, () => { if (stateT > 0.3) next(); });
+}
+
+function drawFinale() {
+  if (ac) music();
+  screen();
+  R(0, 0, VW, VH, '#5a1a26');
+  for (let x = 0; x < VW; x += 12) R(x, 0, 3, 200, '#7a2634');
+  R(0, 0, 70, 200, '#8a2a38'); R(VW - 70, 0, 70, 200, '#8a2a38');
+  R(0, 200, VW, 72, '#7b4a2c'); R(0, 200, VW, 3, '#5a3520');
+  for (let x = 0; x < VW; x += 10) disc(x + 5, 24 + Math.sin(x / 12) * 4, 2, ['#e03b3b', '#f7d84a', '#3d6fd1', '#3fa34d'][(x / 10 | 0) % 4]);
+  drawTree(240, 200, 1.8);
+  const gifts = [[170, '#e03b3b', '#f7d84a'], [196, '#3d6fd1', '#fff'], [284, '#3fa34d', '#e03b3b'], [306, '#f39c2a', '#fff']];
+  gifts.forEach(([x, c, b]) => { R(x, 184, 18, 16, c); R(x + 8, 184, 2, 16, b); R(x, 190, 18, 2, b); });
+  ctx.save(); ctx.translate(120, 200 - Math.abs(Math.sin(time * 4)) * 10); ctx.scale(2.5, 2.5);
+  drawMuelli(0, 0, Math.floor(time * 1.5) % 2 ? 1 : -1, { t: time, moving: true, lift: Math.floor(time * 6) % 2 * 2, hat: true, blink: false, talk: true });
+  ctx.restore();
+  for (const f of SNOW) R((f.x + time * 10) % VW, (f.y + time * 20 * f.s) % VH, 2, 2, ['#f7d84a', '#ffffff', '#e03b3b'][Math.floor(f.p) % 3]);
+  txt('Mülli hat die Weihnachtsfeier gerettet!', VW / 2, 36, 15, '#ffd36b', 'center');
+  txt(WIDMUNG, VW / 2, 58, 12, '#fff', 'center');
+  if (RUN) {
+    const s = RUN.flakes + ' Schneeflocken  ·  ' + RUN.right + ' von ' + RUN.sorted + ' richtig sortiert  ·  Zeit ' + fmtTime(RUN.time);
+    txt(s, VW / 2, 214, 10, '#fff', 'center');
+  }
+  if (stateT > 1.5) button(180, 236, 120, 22, 'Nochmal spielen', true, () => { state = 'title'; stateT = 0; }, 10);
+}
+
+function render() {
+  hits = [];
+  screen();
+  if (state === 'title') drawTitle();
+  else if (state === 'intro') drawIntro();
+  else if (state === 'play') { drawLevel(); drawHUD(); }
+  else if (state === 'pause') drawPause();
+  else if (state === 'sort') drawSort();
+  else if (state === 'done') drawDone();
+  else if (state === 'finale') drawFinale();
+  tcBox.style.display = isTouch && state === 'play' ? 'block' : 'none';
+}
+
+// ---------- Hauptschleife ----------
+let last = performance.now(), acc = 0;
+function frame(now) {
+  acc += Math.min(0.1, (now - last) / 1000); last = now;
+  let n = 0;
+  while (acc >= STEP && n < 6) { update(STEP); acc -= STEP; n++; }
+  if (n === 6) acc = 0;
+  render();
+  requestAnimationFrame(frame);
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') { state = 'pause'; pauseSel = 0; } });
+newRun();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
