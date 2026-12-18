@@ -4,10 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Mülli rettet die Weihnachtsfeier</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Mülli">
 <meta name="claude:search" content="Ein kleines Jump-and-Run im Pixelstil für Kinder: Eine sprechende Mülltonne hüpft durch einen verschneiten Schulhof, Flur, Klassenzimmer und Sekretariat, sammelt Müll und Schneeflocken ein und sortiert den Müll am Levelende in die richtigen Tonnen. Ohne Schießen, mit Weihnachtsfeier als Finale. Ähnlich wie klassische Plattformspiele.">
 <style>
   html, body { margin: 0; height: 100%; background: #10142a; overflow: hidden; touch-action: none;
-    -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+    -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none; -webkit-text-size-adjust: 100%; overscroll-behavior: none; }
   body { display: flex; align-items: center; justify-content: center; }
   canvas { display: block; image-rendering: pixelated; image-rendering: crisp-edges; }
   #tc { position: fixed; inset: 0; pointer-events: none; display: none; }
@@ -432,11 +437,32 @@ cv.addEventListener('pointerdown', e => {
 });
 function toggleFull() {
   try {
-    const pr = document.fullscreenElement ? document.exitFullscreen()
-      : (document.documentElement.requestFullscreen ? document.documentElement.requestFullscreen() : null);
+    const d = document, el = d.documentElement;
+    const isFull = d.fullscreenElement || d.webkitFullscreenElement;
+    let pr = null;
+    if (isFull) pr = d.exitFullscreen ? d.exitFullscreen() : (d.webkitExitFullscreen && d.webkitExitFullscreen());
+    else if (el.requestFullscreen) pr = el.requestFullscreen();
+    else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();   // ältere iPads
     if (pr && pr.catch) pr.catch(() => {});
   } catch (e) { /* manche Geräte können das nicht */ }
 }
+
+// ---------- iPad/iPhone: Zoomen verhindern ----------
+// Safari ignoriert "user-scalable=no". Zwei Finger auf den Knöpfen
+// (z. B. Laufen + Springen) hält Safari sonst für eine Zoom-Geste.
+// Ist die Seite trotzdem schon vergrößert, darf man wieder herauszoomen.
+const zoomed = () => !!(window.visualViewport && window.visualViewport.scale > 1.01);
+['gesturestart', 'gesturechange', 'gestureend'].forEach(ev =>
+  document.addEventListener(ev, e => { if (!zoomed()) e.preventDefault(); }, { passive: false }));
+document.addEventListener('touchstart', e => { if (e.touches.length > 1 && !zoomed()) e.preventDefault(); }, { passive: false });
+document.addEventListener('touchmove', e => { if (!zoomed()) e.preventDefault(); }, { passive: false });
+let lastTouchEnd = 0;
+document.addEventListener('touchend', e => {           // Doppeltippen = Zoom verhindern
+  const now = Date.now();
+  if (now - lastTouchEnd < 400 && !zoomed()) e.preventDefault();
+  lastTouchEnd = now;
+}, { passive: false });
+document.addEventListener('dblclick', e => e.preventDefault());
 
 // ---------- Themen (Farben je Level) ----------
 const THEMES = {
